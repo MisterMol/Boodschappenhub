@@ -1,5 +1,5 @@
 [Unit]
-Description=BoodschappenHub interne API voor Domus
+Description=BoodschappenHub supermarktdata-API
 After=network.target
 StartLimitIntervalSec=60
 StartLimitBurst=5

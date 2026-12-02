@@ -1,32 +1,29 @@
 # BoodschappenHub 0.1.0 | Fundament (fase 1)
 
-Zelfstandige interne API naast Domus. Dit pakket bevat **geen externe
-bronclient, AH-aanmeldcode, assortiment, producttabellen of workers**. De
-ontwikkelregels staan in `CONTRIBUTING.md` (v1.0, 2 december 2026). Het
-centrale functieoverzicht, de ontwerpbesluiten en acceptatiestatus staan in
+BoodschappenHub is een zelfstandige, modulaire Python-dataservice voor
+supermarktgegevens. Elke afnemer kan via dezelfde API integreren, ongeacht
+zijn framework. Albert Heijn is de eerste geplande supermarktmodule.
+Er zijn nog geen externe bronclients, producttabellen of workers.
+
+De ontwikkelstandaard staat in `CONTRIBUTING.md` (v1.1). Het centrale
+functieoverzicht, de ontwerpbesluiten en acceptatiestatus staan in
 `docs/architectuur.md`. Lees beide vóór elke uitbreiding.
 
-## Installatie op Jelleserver
+## Installatie op Linux
 
-1. Plaats de ZIP in je homedirectory. Pak uit in een **nieuwe** werkmap:
+1. Clone de repository in een nieuwe werkmap. Vereist: Python 3.13 of 3.14,
+   venv, Git, Bash en toegang tot PyPI voor de vastgelegde pakketten.
 
    ```bash
-   cd ~
-   mkdir boodschappenhub-fase1-v0.1.0
-   unzip BoodschappenHub_fase1_v0.1.0.zip -d boodschappenhub-fase1-v0.1.0
-   cd boodschappenhub-fase1-v0.1.0
+   git clone https://github.com/MisterMol/Boodschappenhub.git
+   cd Boodschappenhub
    bash installeer.sh
    ```
 
-   Als `mkdir` faalt omdat de map bestaat, stop dan; kies een andere verse
-   werkmap. Het script stopt bij een bestaande `.venv` of `var`. Het laat
-   `~/boodschappenhub`, Domus, andere virtuele omgevingen, oude projecten en
-   systeemconfiguratie ongemoeid. Het installeert alleen de vastgelegde
-   Python-pakketten in zijn eigen venv (internet/PyPI en Linux-wheels nodig),
-   voert alle tests uit en initialiseert pas daarna een eigen SQLite-database.
-   Een onvoltooide installatie blijft zichtbaar; er wordt niets automatisch
-   verwijderd. Geen sudo nodig. Een eerste inventarisatie van de bestaande
-   map wordt getoond. Deel desgewenst die uitvoer, zonder geheime bestandsinhoud.
+   Het script stopt bij een bestaande `.venv` of `var`. Het laat andere
+   projecten en systeemconfiguratie ongemoeid. Tests worden uitgevoerd vóór
+   het maken van de eigen SQLite-database. Een onvoltooide installatie blijft
+   zichtbaar; er wordt niets automatisch verwijderd. Geen sudo nodig.
 
 2. Start vanuit die werkmap:
 
@@ -40,9 +37,9 @@ centrale functieoverzicht, de ontwerpbesluiten en acceptatiestatus staan in
    Laat de terminal open. Stop met Ctrl+C. Er wordt alleen geluisterd op
    `127.0.0.1:8765`, zonder proxyheaders, externe poort of browserbeheer.
    Als de poort bezet is, wijzig `BH_POORT` en gebruik dezelfde poort in
-   alle controles. De poort is een voorstel, geen bestaand Domus-contract.
+   alle controles. De poort is standaard 8765.
 
-3. Controleer in een **tweede Bash-venster op Jelleserver**:
+3. Controleer in een **tweede Bash-venster**:
 
    ```bash
    curl -fsS http://127.0.0.1:8765/healthz/
@@ -127,33 +124,47 @@ ruff format --check src tests
 mypy
 ```
 
-Deze gereedschappen waren niet beschikbaar in de lokale leveromgeving;
-ze zijn nog geen groen acceptatiebewijs. Pas formatting of lint gericht aan
-na controle van de diff. De kandidaat wordt niet automatisch bevorderd naar
-productie. De vastgelegde pakketversies zijn geen security-audit of
-cryptografisch gehashte lockfile.
+Pas formatting of lint gericht aan na controle van de diff. De kandidaat
+wordt niet automatisch bevorderd naar productie. De vastgelegde pakketversies
+zijn geen security-audit of cryptografisch gehashte lockfile.
+
+## Supermarktmodules
+
+Eén FastAPI-app met centrale middleware, logging, audit, configuratie en
+opslag. Nieuwe supermarktmodules krijgen een eigen package onder
+`boodschappenhub.supermarkten` en een expliciet geregistreerde `APIRouter`.
+De eerste concrete module wordt `ah` met routes onder `/v1/ah/`.
+Andere modules, zoals `jumbo` en `plus`, volgen pas bij een concrete behoefte.
+Routes, bronclient en ketenspecifieke verwerking blijven in hun module;
+platformfuncties worden niet gekopieerd. De modulegrenzen staan in §2 van
+`CONTRIBUTING.md`. Deze structuur is een uitbreidingscontract, geen claim
+dat productroutes of supermarktpackages al bestaan.
 
 ## Volgende stappen
 
-Eerst de testuitvoer en lokale smoke-tests op Jelleserver beoordelen.
-Daarna de feitelijke Domus-logging en bestaande projectmap inventariseren,
-hergebruikbeslissingen afronden, Ruff/mypy, ARM64/Python 3.14, dependency-
-review en systemd/serviceaccount/journald-retentie testen. Pas daarna
-promoveren naar de uiteindelijke map `~/boodschappenhub` en integreren.
+Beoordeel de eerste toegestane, opgeschoonde gegevensvoorbeelden offline:
+betekenis van velden, schema, paginering, prijzen, foutgedrag en herkomst.
+Deel of publiceer geen Authorization, Cookie, Set-Cookie, refresh/access
+tokens, sessie-ID's, wachtwoorden, persoonlijke klantdata of onbewerkte
+exports. Deze versie maakt geen verbinding met een supermarktbron en bevat
+geen replay- of beveiligingsbypassfuncties.
 
-In een volgende fase mogen opgeschoonde, toegestane voorbeeldresponses
-als offline fixtures worden beoordeeld: betekenis van velden, schema,
-paginering, prijzen, foutgedrag en herkomst. Deel geen Authorization,
-Cookie, Set-Cookie, refresh/access tokens, sessie-ID's, wachtwoorden,
-persoonlijke klantdata of onbewerkte exports. Deze versie maakt geen
-verbinding met AH en bevat geen replay- of beveiligingsbypassfuncties.
+## Permanente service op Linux
 
-## Permanente service op Jelleserver (fase 1)
-
-De nieuwe deploymentprocedure staat in `deploy/installeer-service.sh`.
-Dit is een eenmalige, bewaakte installatie vanuit de geteste werkmap,
+De deploymentprocedure staat in `deploy/installeer-service.sh`. Dit is een
+eenmalige, bewaakte installatie vanuit een geïnitialiseerde ontwikkelmap,
 met een apart serviceaccount, geïnstalleerde Python-package en eigen opslag.
+Vereist systemd met journalnamespaces (245+), sudo, curl en `ss`.
+Installeer Ruff en mypy zoals hierboven beschreven, stop een eventuele
+handmatige server en voer uit als gewone gebruiker:
+
+```bash
+bash deploy/installeer-service.sh
+```
+
 Gebruik deze procedure niet als updateprocedure voor een bestaande service.
+Het script verandert geen andere applicatie en wijzigt of publiceert geen
+Git-bestanden.
 
 Na geslaagde installatie (geen geactiveerde venv nodig):
 
@@ -167,8 +178,7 @@ curl -fsS http://127.0.0.1:8765/healthz/
 curl -fsS http://127.0.0.1:8765/readyz/
 ```
 
-De geteste fase-1-map blijft de enige actieve broncode. De bestaande
-`~/boodschappenhub` blijft vooralsnog ongemoeid; geen automatische merge.
+De eigen Git-werkmap blijft de actieve broncode; geen automatische merge.
 De ontwikkelmap en geïnstalleerde package zijn gescheiden: een wijziging
 in `src/` vereist een nieuwe geteste installatie. Een restart alleen
 publiceert geen ontwikkelcode. Start niet tegelijk de handmatige server
@@ -178,8 +188,8 @@ back-upfuncties onder de service-identiteit. De eerste back-up staat in
 `~/boodschappenhub-backups/`. Deze consistente snapshot wordt gebruikt voor
 de permanente database; de auditregistratie van het maken van de snapshot
 staat nog in de oorspronkelijke kandidaatdatabase. Geen periodieke
-auditopschoning geactiveerd. Git wordt lokaal voorbereid; nooit automatisch
-pushen. Controleer staged bestanden en commit-identiteit vóór publicatie.
+auditopschoning geactiveerd. Git-commits en publicatie gebeuren uitsluitend handmatig. Controleer
+staged bestanden, commit-identiteit en deelbaarheid vóór publicatie.
 
 Bij een deploymentfout stopt het installatiescript de nieuw aangemaakte
 service en houdt het bestanden en back-up beschikbaar voor beoordeling.

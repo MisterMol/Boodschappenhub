@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Eenmalige, gecontroleerde promotie van de geteste fase 1 naar systemd.
+# Eenmalige, gecontroleerde installatie van de geteste service onder systemd.
 # CONTRIBUTING.md §2, §4, §6, §8, §9, §11 en §12.
 set -Eeuo pipefail
 umask 077
@@ -17,19 +17,14 @@ bron_db="$project/var/boodschappenhub.sqlite3"
 python="$project/.venv/bin/python"
 venv="$project/.venv/bin"
 
-for opdracht in git curl ss sudo systemctl journalctl systemd-analyze; do
+for opdracht in curl ss sudo systemctl journalctl systemd-analyze; do
     command -v "$opdracht" >/dev/null || stop "Ontbrekend commando: $opdracht"
 done
-[[ "$project" == "$(realpath -m "$HOME/boodschappenhub-fase1-v0.1.0")" ]] ||
-    stop 'Dit script is uitsluitend bedoeld voor de geteste fase-1-werkmap.'
 [[ -f CONTRIBUTING.md && -f docs/architectuur.md && -f README.md &&
    -f pyproject.toml && -f requirements.txt && -f deploy/boodschappenhub.service &&
    -f deploy/journald.conf && -x "$python" && -f "$bron_db" ]] ||
     stop 'Broncode, venv, deploymentbestanden of bestaande database ontbreken.'
 [[ ! -L "$bron_db" && ! -L "$project/var" ]] || stop 'Onverwachte symlink in opslag.'
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    stop 'Er bestaat al een Git-werkmap. Eerst de huidige Git-status beoordelen.'
-fi
 [[ -z $(ss -H -ltn 'sport = :8765') ]] ||
     stop 'Poort 8765 is bezet. Stop de handmatige API eerst met Ctrl+C.'
 versie=$(systemctl --version | awk 'NR==1 {print $2}')
@@ -46,23 +41,12 @@ esac
 export BH_DATAMAP="$project/var" BH_OMGEVING=ontwikkeling BH_LOGNIVEAU=INFO BH_POORT=8765
 export PIP_REQUIRE_VIRTUALENV=1
 
-controleer_domus() {
-    local route code
-    for route in /healthz/ /; do
-        code=$(curl --noproxy '*' -fsS --max-time 10 -o /dev/null \
-            -w '%{http_code}' "http://domus.home.arpa$route")
-        [[ "$code" == 200 ]] || stop "Domus $route gaf HTTP $code."
-        printf 'Domus %s: HTTP %s\n' "$route" "$code"
-    done
-}
-
-printf '\n=== 1. Kwaliteit en bestaande Domus controleren ===\n'
+printf '\n=== 1. Kwaliteit controleren ===\n'
 "$python" -m pip check
 "$venv/ruff" check src tests
 "$venv/ruff" format --check src tests
 "$venv/mypy"
 "$python" -m pytest -q
-controleer_domus
 
 printf '\n=== 2. Bestaande systeeminstallatie controleren ===\n'
 sudo -v
@@ -110,109 +94,7 @@ printf '\n=== 3. Bouw een runtime-wheel en verzamel vastgelegde afhankelijkheden
 wheel=("$werkmap"/boodschappenhub-*.whl)
 [[ ${#wheel[@]} -eq 1 && -f "${wheel[0]}" ]] || stop 'Geen eenduidige project-wheel.'
 
-printf '\n=== 4. Bereid de lokale Git-baseline voor ===\n'
-cat >> docs/architectuur.md <<'DOC'
-
-## Acceptatie op Jelleserver en beheerbesluit (fase 1)
-
-- Python 3.14.4/ARM64: 33 tests geslaagd vóór beheerinstallatie;
-  de umask-fixture is gecorrigeerd.
-- Logging: expliciete getaltypecontrole en LogRecord-contextregistratie
-  gecorrigeerd; Ruff-opmaak en de te lange SQL-teststring aangepast.
-- Ruff, Ruff-format, mypy en pytest opnieuw groen vóór deployment.
-- Domus health en hoofdpagina HTTP 200 vóór deployment. Geen Domus-code
-  of configuratie gewijzigd. Domus-broncode nog niet inhoudelijk beoordeeld.
-- Een afzonderlijke, niet-editable installatie onder /opt/boodschappenhub
-  wordt beheerd door systemd; de ontwikkelwerkmap blijft de enige broncode.
-  De oudere ~/boodschappenhub blijft onaangeroerd. Runtime-identiteit is
-  de systeemgebruiker boodschappenhub; eigen SQLite-opslag onder /var/lib.
-- LogNamespace=boodschappenhub: eigen persistente journald-opslag, 14 dagen
-  tijdretentie en 100 MiB schijfbudget. Geen globale journald-wijziging.
-  Rotatie en limieten gelden op journalbestandsniveau, niet exact per regel.
-- Auditretentie: 90 dagen blijft het voorstel; geen automatische verwijdering
-  totdat auditbewaarbeleid en externe back-upstrategie zijn vastgesteld.
-- Deployment: deploy/installeer-service.sh, deploy/boodschappenhub.service en
-  deploy/journald.conf. De scriptchecks leveren acceptatiebewijs; een
-  configuratie alleen bewijst nog geen langdurige retentie of reboot.
-DOC
-cat >> README.md <<'DOC'
-
-## Permanente service op Jelleserver (fase 1)
-
-De nieuwe deploymentprocedure staat in `deploy/installeer-service.sh`.
-Dit is een eenmalige, bewaakte installatie vanuit de geteste werkmap,
-met een apart serviceaccount, geïnstalleerde Python-package en eigen opslag.
-Gebruik deze procedure niet als updateprocedure voor een bestaande service.
-
-Na geslaagde installatie (geen geactiveerde venv nodig):
-
-```bash
-sudo systemctl start boodschappenhub
-sudo systemctl stop boodschappenhub
-sudo systemctl restart boodschappenhub
-systemctl status boodschappenhub --no-pager
-sudo journalctl --namespace=boodschappenhub -u boodschappenhub -o cat -f
-curl -fsS http://127.0.0.1:8765/healthz/
-curl -fsS http://127.0.0.1:8765/readyz/
-```
-
-De geteste fase-1-map blijft de enige actieve broncode. De bestaande
-`~/boodschappenhub` blijft vooralsnog ongemoeid; geen automatische merge.
-De ontwikkelmap en geïnstalleerde package zijn gescheiden: een wijziging
-in `src/` vereist een nieuwe geteste installatie. Een restart alleen
-publiceert geen ontwikkelcode. Start niet tegelijk de handmatige server
-op dezelfde poort. De actieve database is `/var/lib/boodschappenhub/boodschappenhub.sqlite3`,
-niet de kandidaatdatabase in `var/`. Gebruik de bestaande audit- en
-back-upfuncties onder de service-identiteit. De eerste back-up staat in
-`~/boodschappenhub-backups/`. Deze consistente snapshot wordt gebruikt voor
-de permanente database; de auditregistratie van het maken van de snapshot
-staat nog in de oorspronkelijke kandidaatdatabase. Geen periodieke
-auditopschoning geactiveerd. Git wordt lokaal voorbereid; nooit automatisch
-pushen. Controleer staged bestanden en commit-identiteit vóór publicatie.
-
-Bij een deploymentfout stopt het installatiescript de nieuw aangemaakte
-service en houdt het bestanden en back-up beschikbaar voor beoordeling.
-Geen automatische verwijdering of herstel over bestaande data heen.
-DOC
-
-# Houd Git-publicatie los van installatie. Geen globale Git-instellingen.
-cat >> .gitignore <<'IGNORE'
-
-# Lokale onderzoeks- en runtimebestanden nooit publiceren.
-*.db
-*.db-*
-*.sqlite
-*.sqlite-*
-*.pem
-*.key
-*.p12
-*.pfx
-*.keystore
-*.zip
-*.burp
-*.pcap
-*.pcapng
-.envrc
-logs/
-onderzoek/
-backups/
-data/
-IGNORE
-git init -b main
-git add -- .gitignore pyproject.toml README.md CONTRIBUTING.md \
-    requirements.txt requirements-test.txt installeer.sh docs/architectuur.md \
-    src/boodschappenhub/__init__.py src/boodschappenhub/audit.py \
-    src/boodschappenhub/config.py src/boodschappenhub/logging_config.py \
-    src/boodschappenhub/main.py src/boodschappenhub/opslag.py \
-    tests/test_audit.py tests/test_logging.py tests/test_startup.py \
-    deploy/installeer-service.sh deploy/boodschappenhub.service deploy/journald.conf
-# Controleer expliciet dat alleen de genoemde 20 bestanden zijn opgenomen.
-[[ $(git diff --cached --name-only | wc -l) -eq 20 ]] || stop 'Onverwachte Git-staging.'
-git diff --cached --check
-git diff --cached --stat
-echo 'De baseline staat klaar voor beoordeling; commit en push gebeuren handmatig.'
-
-printf '\n=== 5. Consistente back-up van de geteste database ===\n'
+printf '\n=== 4. Consistente back-up van de geteste database ===\n'
 backupbasis="$HOME/boodschappenhub-backups"
 if [[ ! -e "$backupbasis" && ! -L "$backupbasis" ]]; then
     mkdir -m 700 -- "$backupbasis"
@@ -228,7 +110,7 @@ printf 'Back-up: %s\n' "$backupmap"
 [[ -z $(ss -H -ltn 'sport = :8765') ]] || stop 'Handmatige API draait opnieuw.'
 [[ -f "$backupmap/boodschappenhub.sqlite3" ]] || stop 'Back-up ontbreekt.'
 
-printf '\n=== 6. Afzonderlijke servicegebruiker en runtime installeren ===\n'
+printf '\n=== 5. Afzonderlijke servicegebruiker en runtime installeren ===\n'
 sudo useradd --system --user-group --home-dir "$state" \
     --no-create-home --shell /usr/sbin/nologin "$naam"
 # Installeer als gewone gebruiker, daarna wordt de runtime root-eigendom.
@@ -251,7 +133,7 @@ sudo -u "$naam" env BH_DATAMAP="$state" BH_OMGEVING=productie \
     BH_LOGNIVEAU=INFO BH_POORT=8765 \
     "$runtime/.venv/bin/python" -m boodschappenhub.main init-db
 
-printf '\n=== 7. Systemd en eigen journald-namespace ===\n'
+printf '\n=== 6. Systemd en eigen journald-namespace ===\n'
 sudo install -d -m 0755 "$journalmap"
 sudo install -m 0644 deploy/journald.conf "$journalmap/10-retentie.conf"
 sudo install -m 0644 deploy/boodschappenhub.service "$unit"
@@ -278,7 +160,7 @@ wacht_gereed() {
     stop 'API werd niet gereed binnen de controleperiode.'
 }
 
-printf '\n=== 8. Start, herstart, logs en Domus testen ===\n'
+printf '\n=== 7. Start, herstart, logs en API testen ===\n'
 wacht_gereed
 sudo systemctl restart "$naam.service"
 wacht_gereed
@@ -310,26 +192,10 @@ routes = {
 assert {'/healthz/', '/readyz/'} <= routes, routes
 print('JSON-logging, start, stop en succesvolle API-verzoeken bevestigd.')
 PY
-controleer_domus
 sudo systemctl enable "$naam.service"
 sudo systemctl is-enabled "$naam.service"
 
-printf '\n=== 9. Verificatieresultaat vastleggen ===\n'
-cat >> docs/architectuur.md <<'DOC'
-
-### Beheer-smoketest op Jelleserver
-
-De installatiestappen zijn geslaagd: service gestart en herstart; health
-en readiness beide HTTP 200; JSON-logs met lifecycle en HTTP-gebeurtenissen
-in eigen namespace; journalrotatie en integriteitscontrole; Domus health
-en hoofdpagina HTTP 200; systemd autostart ingeschakeld. Langdurig gedrag
-van retentie, daadwerkelijk rebootbewijs, dependency-securityreview,
-Domus-broninspectie en extern back-up/herstelbeleid blijven openstaan.
-DOC
-git add -- docs/architectuur.md
-git diff --cached --check
-git status --short
-echo 'Git-baseline is gestaged. Controleer en commit de broncode als gewone gebruiker.'
+echo 'Eigen API en journal gecontroleerd. Git en documentatie zijn ongewijzigd.'
 voltooid=1
 printf '\n=== Klaar: BoodschappenHub draait als afzonderlijke service ===\n'
 printf 'API: http://127.0.0.1:8765/\nBack-up: %s\n' "$backupmap"

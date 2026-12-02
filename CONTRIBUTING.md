@@ -1,21 +1,21 @@
 # BoodschappenHub | Ontwikkelstandaard
 
-**Versie 1.0 · 2 december 2026 · Voorgestelde projectstandaard**
+**Versie 1.1 · 2 december 2026 · Projectstandaard**
 
-Zelfstandige AH-dataservice voor Domus op Jelleserver
+Zelfstandige, modulaire dataservice voor supermarktgegevens
 
 ## 01 | Doel en bindende werkafspraken
 
-BoodschappenHub wordt een zelfstandige Python-service voor het verzamelen, valideren, opslaan en beschikbaar stellen van gegevens van Albert Heijn. Domus blijft de bestaande Django-webapp voor het huishouden. De gebruiker opent Domus; Domus vraagt onze interne API om gegevens. BoodschappenHub heeft geen eigen gebruikersinterface nodig.
+BoodschappenHub is een zelfstandige Python-service voor het verzamelen, valideren, opslaan en beschikbaar stellen van supermarktgegevens via een stabiele API. Afnemers bepalen zelf hun gebruikersinterface en framework. Albert Heijn is de eerste geplande integratie; andere supermarktmodules kunnen later naast AH worden toegevoegd. Een supermarktvergelijker is geen vereiste.
 
-**De eerste oplevering is een aantoonbaar werkende basis voor logging en auditing.** Pas wanneer deze basis de acceptatietests doorstaat, volgt inhoudelijke analyse en verwerking van het AH-assortiment. Een groene healthcheck alleen is daarvoor onvoldoende.
+**Het fundament voor logging en auditing gaat vóór bronintegraties.** De technische basis is getest; de resterende acceptatiepunten staan in `docs/architectuur.md`. Pas na bron- en contractbeoordeling voegen we supermarktgegevens toe. Een groene healthcheck alleen is onvoldoende.
 
 ### Reikwijdte
 
 | Binnen scope | Buiten de eerste oplevering |
 |---|---|
-| Eén zelfstandige service op de Raspberry Pi | Supermarktvergelijking en andere ketens |
-| Eigen configuratie, API en gegevensopslag | Vervanging of herbouw van Domus |
+| Eén zelfstandige service, ook geschikt voor ARM64/Linux | Supermarktvergelijking en andere ketens vóór de eerste integratie |
+| Eigen configuratie, API en gegevensopslag | Afnemers bouwen of wijzigen |
 | Assortiment, categorieën, productdetails, prijzen en Bonus | Persoonlijke kassabonnen, bestellen, accounts en betaalgegevens |
 | Herleidbare import, prijshistorie en later achtergrondtaken | Frida, Burp, Android en oude authenticatiesessies in productie |
 
@@ -24,16 +24,16 @@ BoodschappenHub wordt een zelfstandige Python-service voor het verzamelen, valid
 - MOET: bestaande functionaliteit eerst zoeken en begrijpen. Eén verantwoordelijkheid heeft één centrale implementatie.
 - MOET: bestaande werkende code behouden tenzij een gerichte wijziging aantoonbaar nodig is. Geen volledige herschrijving om een kleine toevoeging te doen.
 - MOET: nieuwe of hergebruikte code voldoet aan deze standaard, heeft tests en wordt in de functie-inventaris opgenomen.
-- MOET: Domus en historische projecten ongewijzigd laten, tenzij een afzonderlijke wijziging aan Domus uitdrukkelijk is afgesproken.
+- MOET: andere applicaties, historische projecten en hun gegevens ongewijzigd laten. Integratie met een afnemer is een afzonderlijke wijziging.
 - BEHOORT: de eenvoudigste oplossing kiezen die de eisen en verwachte belasting aankan. Geen extra class, framework of bestand zonder concrete verantwoordelijkheid.
 
 Deze afspraken gelden ook voor door AI geschreven code. De woorden MOET, BEHOORT en MAG duiden respectievelijk een harde eis, een onderbouwde standaardkeuze en een optie aan. Afwijkingen van een harde eis vereisen een expliciet vastgelegde beslissing.
 
 ### Leeswijzer
 
-02 Architectuur en repository · 03 Codestandaard · 04 Hergebruik en codekennis · 05 Loggingcontract · 06 Logging in de praktijk · 07 Auditcontract · 08 Auditbetrouwbaarheid · 09 API en beveiliging · 10 AH-gegevens en opslag · 11 Workers en beheer · 12 Bouwvolgorde en acceptatie · 13 Bronnen en beslissingen.
+02 Architectuur en repository · 03 Codestandaard · 04 Hergebruik en codekennis · 05 Loggingcontract · 06 Logging in de praktijk · 07 Auditcontract · 08 Auditbetrouwbaarheid · 09 API en beveiliging · 10 Supermarktgegevens en opslag · 11 Workers en beheer · 12 Bouwvolgorde en acceptatie · 13 Bronnen en beslissingen.
 
-De bestaande persoonlijke CONTRIBUTING.md is niet aangetroffen in de twee beschikbare oude AH-archieven. Deze versie is daarom een voorstel op basis van de wensen en de gedeelde Domus-uitvoer. Bij een bestaande standaard buiten die archieven: eerst vergelijken en samenvoegen, nooit blind overschrijven.
+`CONTRIBUTING.md` is de centrale ontwikkelstandaard. Versie 1.1 maakt de service afnemeronafhankelijk en legt de grens tussen de algemene kern en supermarktmodules vast. Overige kwaliteits-, beveiligings- en auditregels uit v1.0 blijven gelden.
 
 ## 02 | Architectuur en repository
 
@@ -43,14 +43,41 @@ Bouw een modulaire monoliet: één repository en één applicatiekern. API en ee
 
 | Onderdeel | Verantwoordelijkheid |
 |---|---|
-| Domus (Django) | Interface, huishoudelijke gebruikers en presentatie. Leest via de interne API. |
+| Afnemers | Eigen gebruikersinterface, gebruikersbeheer en presentatie. Communiceren uitsluitend via de API. |
 | BoodschappenHub API | Valideert aanvragen, autoriseert, roept applicatiefuncties aan en geeft stabiele responses terug. |
-| AH-adapter (later) | Enige grens naar toegestane AH-gegevensbronnen. Transport en bronformaten blijven hier. |
-| Applicatiekern (later) | Import, normalisatie, product- en prijsregels, taakorkestratie. Onafhankelijk van HTTP- en Django-details. |
-| Opslag | Databaseverbinding, transacties, migraties en queries. Eigen gegevens, niet de Domus-database. |
+| Supermarktmodule (later) | Eigen APIRouter, bronadapter, normalisatie en ketenspecifieke bedrijfsregels. |
+| Applicatiekern (later) | Import, normalisatie, product- en prijsregels, taakorkestratie. Onafhankelijk van HTTP- en presentatiedetails. |
+| Opslag | Databaseverbinding, transacties, migraties en queries. Eigen gegevens, geen directe toegang vanuit afnemers. |
 | Logging en audit | Eén logconfiguratie en één auditregistratie. Beschikbaar vanuit API, CLI en workers. |
 
-**Afhankelijkheidsregel:** API en worker roepen dezelfde applicatiekern aan. De kern gebruikt expliciet meegegeven bron- en opslagcomponenten; de AH-adapter kent Domus niet. Domus importeert geen BoodschappenHub-modules en opent diens database niet. Andersom importeert BoodschappenHub geen Django-modellen van Domus. De koppeling is uitsluitend het API-contract.
+**Afhankelijkheidsregel:** API en worker roepen dezelfde applicatiefuncties aan. Afnemers importeren geen interne modules en openen de database niet; BoodschappenHub importeert geen afnemerspecifieke code. De koppeling is uitsluitend het API-contract.
+
+### Supermarktmodules en gedeelde kern
+
+- Eén FastAPI-app, één OpenAPI-contract en één centrale middleware. `main.maak_app` registreert supermarkt-routers expliciet via `include_router` zodra zij echte functionaliteit aanbieden. Geen dynamische pluginloader of aparte webserver per supermarkt.
+- Iedere supermarkt krijgt een eigen package onder `boodschappenhub.supermarkten`, met een stabiele code: `ah` (eerste), later eventueel `jumbo` en `plus`. Het bijbehorende prefix is `/v1/<supermarkt_code>`. OpenAPI-tags groeperen routes per supermarkt.
+- Ketenspecifieke transportlogica, bronmodellen, normalisatie en bedrijfsregels blijven binnen die package. Een router valideert HTTP-aanvragen en roept applicatiefuncties aan; geen bronverzoeken, prijsberekeningen of opslaglogica rechtstreeks in een route.
+- De gedeelde kern bevat alleen werkelijk gemeenschappelijke functionaliteit. Iedere module gebruikt de bestaande centrale configuratie, logging, audit, foutcontract en opslagtransacties. Supermarktmodules importeren elkaar niet. Geen tweede logger, database-initialisatie of auditimplementatie.
+- De toekomstige productidentiteit onderscheidt `supermarkt_code` en `bron_id`; uniciteit geldt binnen de supermarkt. Gebruik een interne identiteit en expliciete broncontext voor prijs, aanbod, audit en import. Geen productmatching tussen ketens in deze fase. De precieze tabellen volgen uit getoetste datacontracten.
+- Voeg een gemeenschappelijke transport- of importvoorziening pas toe bij aangetoonde gedeelde behoefte. Geen klassehiërarchie, generieke plugincontracten of lege packages voor niet-bestaande functionaliteit.
+
+Beoogde uitbreiding bij de eerste concrete bronfunctie (nog niet aanwezig):
+
+```text
+src/boodschappenhub/
+    main.py                 # Centrale app-factory en middleware
+    config.py               # Centrale configuratie
+    logging_config.py       # Centrale logging
+    audit.py                # Centrale auditregistratie
+    opslag.py               # Centrale transacties en schema
+    supermarkten/
+        ah/
+            router.py       # Routes onder /v1/ah
+            client.py       # Alleen indien een toegestane bronclient nodig is
+            assortiment.py  # Eerste concrete domeinfunctie
+```
+
+Voeg `__init__.py` toe aan echte packages. Tests volgen dezelfde grens; bestaande platformtests blijven centraal. De eerste router krijgt contracttests voor prefix, OpenAPI-tag, foutcontract, correlatie en autorisatie. Test ook dat de module geen andere supermarkt of gebruikersinterface vereist. Voeg de gerealiseerde capability toe aan de functie-inventaris.
 
 ### Minimale structuur voor fase 1 (voorstel)
 
@@ -73,13 +100,13 @@ boodschappenhub/
         test_startup.py
 ```
 
-De map `docs/architectuur.md` is één groeiend overzicht voor functies, interfaces en ontwerpbeslissingen. De namen hierboven zijn het doel voor de funderingsfase, geen opdracht om lege bestanden aan te maken. Voeg later pas `api.py`, `ah_client.py`, `assortiment.py`, `producten.py` of `worker.py` toe als hun verantwoordelijkheid bestaat. Een module mag pas een subpackage worden als die echt onoverzichtelijk wordt.
+De map `docs/architectuur.md` is één groeiend overzicht voor functies, interfaces en ontwerpbeslissingen. De namen hierboven zijn het doel voor de funderingsfase, geen opdracht om lege bestanden aan te maken. Voeg nieuwe bron- of domeinmodules alleen toe bij een concrete verantwoordelijkheid, volgens de supermarktgrenzen hierboven. Een algemene module mag pas worden opgesplitst wanneer die echt onoverzichtelijk wordt.
 
-Gebruik de bestaande map `~/boodschappenhub` op Jelleserver en de eigen `.venv`. Controleer eerst de feitelijke inhoud. Laat andere virtuele omgevingen, oude projecten en Domus intact. Runtimebestanden, databases, secrets en lokale exports horen niet in Git. Historische code blijft buiten de nieuwe package.
+Gebruik een eigen projectmap en `.venv`; de installatie is niet afhankelijk van een gebruikersnaam, hostnaam, werkmappad of afnemer. Controleer eerst de feitelijke inhoud. Laat andere virtuele omgevingen en projecten intact. Runtimebestanden, databases, secrets en lokale exports horen niet in Git. Historische code blijft buiten de package.
 
 ## 03 | Codestandaard en leesbaarheid
 
-PEP 8 en PEP 257 vormen de basis [1, 2]. Projectafspraken hieronder concretiseren de stijl. Domeinnamen en toelichtingen zijn bij voorkeur Nederlands, aansluitend op Domus; gevestigde technische termen en library-interfaces behouden hun oorspronkelijke naam. Kies één naam per begrip, bijvoorbeeld `product_id`, niet ook `productnummer` en `pid` voor hetzelfde concept.
+PEP 8 en PEP 257 vormen de basis [1, 2]. Projectafspraken hieronder concretiseren de stijl. Domeinnamen en toelichtingen zijn bij voorkeur Nederlands; gevestigde technische termen en library-interfaces behouden hun oorspronkelijke naam. Kies één naam per begrip, bijvoorbeeld `product_id`, niet ook `productnummer` en `pid` voor hetzelfde concept.
 
 | Element | Afspraak | Voorbeeld |
 |---|---|---|
@@ -137,17 +164,9 @@ In `docs/architectuur.md` staat per capability één regel: verantwoordelijkheid
 
 Registreer ook belangrijke ontwerpbeslissingen met datum, aanleiding, keuze, alternatieven en gevolgen. Het overzicht verwijst naar de code; kopieer geen implementatie in documentatie. Actualiseer het bij hernoemen of verwijderen. Zo hoeft een volgende ontwikkelsessie niet opnieuw uit te vinden wat al bestaat.
 
-### Bevestigde historische kandidaten (statische inspectie)
+### Hergebruik van externe en historische code
 
-| Bron uit oud Windows-archief | Beoordeling voor later |
-|---|---|
-| `ah_api_app/logging.py` en `reporting/error_loggers.py` | Centrale logger als idee; import-side-effect en apart JSONL-foutbestand herschrijven. Fouttekst en bronpayload niet ongeredigeerd loggen. |
-| `core/http.py`, `core/api.py`, `core/client.py` | Architectuur als naslag. Pas na bron- en toestemmingscontrole transport en sessieontwerp beoordelen. |
-| `services/assortment.py`, `products.py`, `enrich_products.py` | Paginering en verrijking als kandidaat. Bij uitgeputte retries springt de oude lus voorbij de paginalimietcontrole; dat gedrag niet overnemen. |
-| `storage/database.py`, `core/models.py` | Prijsdelta's, snapshots en stabiele productidentiteit behouden als principes; Decimal, transacties en kleiner opslagontwerp opnieuw toetsen. |
-| `storage/base.py`, `storage/json.py`, `db_init.py` | `load()` heeft verschillende contracten per backend; initialisatie controleert alleen of tabellen bestaan. Niet één op één kopiëren. |
-
-Het oudere serverarchief bevat daarnaast historische JSON-exports en `Fridaserver/ah_api_login.py`. Die worden later lokaal en statisch beoordeeld. De nieuwere `auth.py`, `config.py` en `receipts.py` ontbreken in de Windows-review. Oude captures, tokens en sessies worden niet geïmporteerd. De broncode van de huidige Domus-logging en audit is nog niet aangeleverd.
+Beoordeel kandidaten lokaal op correcte contracten, paginering, begrensde retries, idempotentie, Decimal, transactiegedrag, importbijwerkingen, tests en licentierechten. Neem alleen aantoonbaar deelbare onderdelen op. Geen oude sessies, ruwe verkeerscaptures, geheime headers of privéarchieven in de repository. Hergebruik het concept en schrijf gericht opnieuw wanneer de bestaande implementatie niet aan deze standaard voldoet. Leg de keuze vast bij de concrete capability in de functie-inventaris.
 
 ## 05 | Logging: vast gebeurteniscontract
 
@@ -190,7 +209,7 @@ Context bevat waar van toepassing `verzoek_id`, `taak_id`, `uitvoering_id`, `sta
 }
 ```
 
-De velden `tijdstip_nederland`, `tijdstip_utc`, `gebeurtenis`, `niveau`, `onderdeel`, `bericht`, `statuscode` en `verwerkingstijd_ms` sluiten bewust aan op de aangeleverde Domus-uitvoer. De geneste context is een voorgestelde uitbreiding voor BoodschappenHub, geen wijziging van Domus.
+Het JSON-contract is versie 1. `tijdstip_utc` is canoniek; `tijdstip_nederland` wordt voor lokale leesbaarheid behouden. Wijzig het contract niet impliciet voor een bepaalde afnemer.
 
 ## 06 | Logging: gebruik, privacy en beheer
 
@@ -229,7 +248,7 @@ Dit voorbeeld toont het modulepatroon, geen verplichting om voor iedere logregel
 - Log naar stdout/stderr onder systemd; journald verzorgt centrale verzameling en rotatie. Geen twee processen die zelf hetzelfde roterende bestand schrijven. Lokale ontwikkeling gebruikt hetzelfde JSON-contract. Beperk DEBUG en lawaaiige dependencylogs, niet de verplichte audit.
 - Voorgestelde operationele retentie: 14 dagen en een schijfbudget (startvoorstel 100 MiB voor de service, rekening houdend met gedeeld journal). Controleer dit bij deployment. Bij logstoring: veilige fallback naar stderr, geen recursieve logger, foutsignalering en healthstatus waar detecteerbaar. Beloof geen verliesvrije gewone logs.
 
-De huidige Domus-uitvoer bevat zowel een frameworkmelding voor 405 als een `http_verzoek`. Dat kan legitiem zijn, maar we leggen vast welke laag welke gebeurtenis bezit. Zonder Domus-broncode kunnen we niet vaststellen of de huidige handlerconfiguratie dubbel logt.
+Een frameworkmelding naast een HTTP-samenvatting kan legitiem zijn bij een aparte beveiligingsgebeurtenis. Leg vast welke laag welke gebeurtenis bezit en voorkom dubbele registratie.
 
 ## 07 | Auditing: betekenis en datacontract
 
@@ -263,7 +282,7 @@ Gebruik een centrale, getypeerde `AuditGebeurtenis` en één registratiepunt `re
 
 De catalogus wordt uitgebreid zodra een capability bestaat. In fase 1 testen we de registratie met fictieve objecten. Er komt nog geen echte productimport of publiek audit-endpoint. Normale product-GETs behoren tot operationele logging; audit niet automatisch ieder product of iedere leesactie. Wel auditen we gevoelige beheerhandelingen en betekenisvolle toestandsovergangen.
 
-Een actor-ID afkomstig van Domus mag pas vertrouwd worden nadat de service is geauthenticeerd en de overdracht is gevalideerd. Voor automatisch uitgevoerde imports is de actor de service, niet de persoon die toevallig Domus open heeft staan. Een request-ID is geen bewijs van identiteit.
+Een actor-ID afkomstig van een afnemer mag pas vertrouwd worden nadat de service is geauthenticeerd en de overdracht is gevalideerd. Voor automatisch uitgevoerde imports is de actor de service, niet een toevallig aangemelde gebruiker. Een request-ID is geen bewijs van identiteit.
 
 ## 08 | Auditing: transacties, integriteit en herstel
 
@@ -283,7 +302,7 @@ Een mislukking of weigering heeft juist geen succesvolle domeintransactie. Regis
 
 ### Beveiliging en bewaarbeleid
 
-- Audittabel is append-only via de normale applicatie-interface. Geen generieke update- of deletefuncties. Alleen een afzonderlijke beheerhandeling mag retentie uitvoeren; die wordt zelf geauditeerd. Op database- en OS-niveau waar mogelijk afzonderlijke rechten. Auditgegevens zijn niet toegankelijk via de gewone Domus-product-API.
+- Audittabel is append-only via de normale applicatie-interface. Geen generieke update- of deletefuncties. Alleen een afzonderlijke beheerhandeling mag retentie uitvoeren; die wordt zelf geauditeerd. Op database- en OS-niveau waar mogelijk afzonderlijke rechten. Auditgegevens zijn niet toegankelijk via de gewone product-API.
 - Voor SQLite beschermen bestandseigendom, beperkte servicegebruiker en back-ups tegen gewone onbevoegde toegang. SQLite biedt niet dezelfde tabelrollen als een databaseserver. De lokale beheerder kan bestanden wijzigen; noem dit dus niet onveranderbaar of forensisch waterdicht. Een apart beveiligd exportsysteem of tamper-evident controle is een latere risicogestuurde uitbreiding.
 - Bewaar alleen benodigde feiten. Nooit tokens, persoonsgegevens uit kassabonnen, volledige bronresponses of geheime instellingen. Bewaar geen volledige oude en nieuwe objecten als een beperkte delta volstaat. Auditgegevens, logs en raw snapshots hebben verschillende doelen en retentie.
 - Voorstel: audit 90 dagen, operationele logs 14 dagen. Prijshistorie is functionele data en valt niet automatisch onder die termijnen. Leg de retentie en het gewenste herstelpunt vast vóór productie; neem ook back-ups mee. Maak gecontroleerde exports en voer hersteltests uit. Geen stille verwijdering bij een volle schijf.
@@ -296,38 +315,38 @@ Een later workerproces gebruikt precies dezelfde auditregistratie en transactier
 
 ## 09 | Interne API, configuratie en beveiliging
 
-### Het contract tussen Domus en BoodschappenHub
+### Het contract tussen afnemers en BoodschappenHub
 
-De interne API serveert gevalideerde eigen gegevens uit opslag. Een gewone Domus-aanvraag mag niet onverwacht een live AH-import starten. Domus kent geen ruwe AH-responses, tokens of externe endpoints. Het API-contract wordt beschreven met OpenAPI [6]. Kies een door het framework ondersteunde versie en controleer het gegenereerde schema in tests.
+De interne API serveert gevalideerde eigen gegevens uit opslag. Een gewone leesaanvraag mag niet onverwacht een live bronimport starten. Afnemers ontvangen geen ruwe bronresponses, tokens of externe endpoints. Het API-contract wordt beschreven met OpenAPI [6]. Kies een door het framework ondersteunde versie en controleer het gegenereerde schema in tests.
 
 | Voorgestelde route | Doel en fase |
 |---|---|
 | `GET /healthz/` | Liveness: proces leeft. Fase 1. |
 | `GET /readyz/` | Readiness: vereiste configuratie, schema en opslag beschikbaar. Fase 1. |
-| `GET /v1/producten` | Gefilterd, gepagineerd overzicht uit eigen opslag. Later. |
-| `GET /v1/producten/{product_id}` | Eigen genormaliseerd productrecord, inclusief prijscontext. Later. |
-| `GET /v1/producten/{product_id}/prijzen` | Historie en laatste bevestigde observatie. Later. |
-| `GET /v1/aanbiedingen` | Geldige aanbiedingen en context. Later. |
-| `POST /v1/synchronisaties` | Geautoriseerde opdracht met taak-ID; later eventueel 202 Accepted. |
-| `GET /v1/synchronisaties/{taak_id}` | Taakstatus, voortgang en veilige foutcode. Later. |
+| `GET /v1/ah/producten` | Gefilterd, gepagineerd overzicht uit eigen opslag. Later. |
+| `GET /v1/ah/producten/{product_id}` | Eigen genormaliseerd productrecord, inclusief prijscontext. Later. |
+| `GET /v1/ah/producten/{product_id}/prijzen` | Historie en laatste bevestigde observatie. Later. |
+| `GET /v1/ah/aanbiedingen` | Geldige aanbiedingen en context. Later. |
+| `POST /v1/ah/synchronisaties` | Geautoriseerde opdracht met taak-ID; later eventueel 202 Accepted. |
+| `GET /v1/ah/synchronisaties/{taak_id}` | Taakstatus, voortgang en veilige foutcode. Later. |
 
 De exacte routes zijn ontwerpvoorstellen, geen bestaande of geïmplementeerde endpoints. Gebruik begrensde paginering, stabiele sortering en expliciete null-waarden. Een response bevat waar relevant bron, `waargenomen_op`, actualiteitsstatus en prijscontext. Fouten volgen HTTP-semantiek en één veilig `application/problem+json`-contract (RFC 9457) [7, 8], met onder meer `type`, `title`, `status`, een stabiele `foutcode` en correlatie-ID. Geen stacktrace of intern pad in een clientresponse.
 
 ### Grenzen en configuratie
 
-- Begin met een service die alleen op loopback bereikbaar is, aangezien beide diensten op dezelfde Pi draaien. Gebruik authenticatie en autorisatie voor beschermde routes; scheid lezen van beheer. Domus bewaart servicecredentials server-side. Geen browser-toegang tot een beheer-API of externe portforward. Bij later verkeer over het netwerk: TLS en expliciete toegangsregels.
+- De service luistert standaard alleen op loopback. Gebruik authenticatie en autorisatie voor beschermde routes; scheid lezen van beheer. Afnemers bewaren servicecredentials server-side. Geen browser-toegang tot een beheer-API of externe portforward. Bij later verkeer over het netwerk: TLS en expliciete toegangsregels.
 - Eén getypeerde configuratie met validatie bij startup. Omgevingsvariabelen of een beveiligde credentialbron voor secrets; alleen voorbeeldwaarden in repository. Gebruik een eigen serviceaccount en minimale bestandstoegang. Geen hardcoded wachtwoorden, tokens, IP-adressen of productie-URLs verspreid over modules.
-- Geen automatische overname van historische app-headers, aanmeldcodes of sessies. Een AH-bron wordt pas live gekoppeld als het gebruik is toegestaan, het contract bekend is en fout- en limietgedrag zijn vastgelegd. Persoonlijke aanmelding is een afzonderlijke latere capability. De eerste producttests werken offline met opgeschoonde fixtures.
+- Geen automatische overname van historische app-headers, aanmeldcodes of sessies. Een supermarktbron wordt pas live gekoppeld als het gebruik is toegestaan, het contract bekend is en fout- en limietgedrag zijn vastgelegd. Persoonlijke aanmelding is een afzonderlijke latere capability. De eerste producttests werken offline met opgeschoonde fixtures.
 
-Frameworkkeuze is nog niet bindend. FastAPI is een kandidaat voor een zelfstandige Python-API met OpenAPI; Domus blijft Django. Pas na inventarisatie van bestaande tooling en ARM64/Python-compatibiliteit wordt een framework gekozen. Geen tweede webframework uitsluitend voor logging.
+FastAPI met Uvicorn en SQLite vormen het geteste fundament. Afnemers zijn vrij in hun frameworkkeuze. Geen tweede webframework uitsluitend voor logging.
 
-## 10 | AH-gegevens, import en opslag
+## 10 | Supermarktgegevens, import en opslag
 
-**Doel voor later:** het AH-assortiment herleidbaar in kaart brengen, niet alleen een lijst met titels en actuele prijzen. Begin klein met echte datacontracten uit de historische exports. Onderzoek eerst welke velden betrouwbaar en relevant zijn, en pas daarna het model.
+**Doel:** het assortiment per supermarkt herleidbaar in kaart brengen, niet alleen een lijst met titels en actuele prijzen. Begin met AH en kleine, toegestane gegevensvoorbeelden. Onderzoek eerst welke velden betrouwbaar en relevant zijn, en pas daarna het model.
 
 | Gegevensgroep | Eerste eisen voor het ontwerp |
 |---|---|
-| Productidentiteit | Stabiel intern ID; AH-bron-ID uniek binnen de bron. GTIN/EAN als tekst (voorloopnullen), niet verplicht of zomaar uniek veronderstellen. |
+| Productidentiteit | Stabiel intern ID; combinatie van supermarktcode en bron-ID uniek binnen de afgesproken broncontext. GTIN/EAN als tekst (voorloopnullen), niet verplicht of zomaar uniek veronderstellen. |
 | Categorieën | Eigen taxonomie-ID, parent-relatie, meerdere productkoppelingen indien bron dat ondersteunt. Detecteer cycli en ontbrekende parents. |
 | Productinhoud | Titel, merk, verpakking, hoeveelheid en eenheid. Extra eigenschappen alleen toevoegen bij aantoonbaar gebruik. |
 | Prijs | Decimal, valuta EUR waar bekend, eenheidsprijs en eenheidsbasis, winkel-/kanaalcontext, actievoorwaarden en waarnemingstijd. |
@@ -337,13 +356,13 @@ Frameworkkeuze is nog niet bindend. FastAPI is een kandidaat voor een zelfstandi
 
 ### Verwerking in één centrale keten
 
-Bronadapter haalt op of leest een export. Parser valideert het schema. Normalisatie maakt één intern contract. Applicatiekern beslist over updates en audit. Opslag schrijft in korte transacties. De API leest genormaliseerde data. Geen dubbele parser in de API, worker en Domus.
+Bronadapter haalt op of leest een export. Parser valideert het schema. Normalisatie maakt één intern contract. Applicatiekern beslist over updates en audit. Opslag schrijft in korte transacties. De API leest genormaliseerde data. Geen dubbele parser in de API, worker of afnemers.
 
 Prijzen zijn geen floats. Parseer decimale waarden zonder tussenstap via binaire floats. Geldbedragen en eenheidsprijzen krijgen een vastgelegde precisie; bij SQLite bijvoorbeeld exacte gehele eenheden met expliciete schaal, bij een geschikte database NUMERIC/DECIMAL. JSON geeft geldbedragen als decimale strings door. Rond alleen volgens een vastgelegde bedrijfsregel. Bewaar broncontext en onderscheid `gewijzigd_op` van `laatst_waargenomen_op`. Registreer een nieuwe prijsstaat alleen als relevante velden veranderen; vernieuw de laatste waarneming ook als de prijs gelijk blijft. Beschikbaarheid volgt een eigen contract.
 
 Import is idempotent. Dezelfde bronbatch opnieuw verwerken geeft geen dubbele producten, prijzen of auditregels. Valideer unieke sleutels, foreign keys en tijdsvolgorde; een oudere export mag de actuele prijs niet stil terugzetten. Houd onvolledige imports zichtbaar. Pas de afwezigheid van producten pas toe na een bewezen volledige en geldige bronwaarneming.
 
-Bewaar indien nuttig een begrensde, opgeschoonde bronmomentopname met hash en bronversie voor reproduceerbare parser-tests. Geen persoonlijke HTTP-captures. Historische bestanden `products_6401.json`, `taxonomies.json`, `stores.json`, `bonus_promotions.json` en de GraphQL-schemaexports zijn bevestigd aanwezig in het oude serverarchief. De actuele geldigheid van die bronstructuren is nog niet bevestigd.
+Bewaar indien nuttig een begrensde, opgeschoonde bronmomentopname met hash en bronversie voor reproduceerbare parser-tests. Geen persoonlijke HTTP-captures. Publiceer alleen zelfgemaakte of aantoonbaar deelbare, opgeschoonde fixtures. Een historische bronstructuur is geen bewijs van actuele geldigheid of toestemming.
 
 ## 11 | Workers, deployment en Raspberry Pi
 
@@ -355,19 +374,19 @@ Een taak krijgt een `taak_id`, `uitvoering_id`, correlatie-ID, type, status, beg
 
 - Alle uitgaande verbindingen krijgen connect- en read-timeouts, begrensde retries en een totale tijdslimiet. Bij tijdelijke fouten: backoff met jitter; respecteer bronlimieten en `Retry-After`. Bij 401/403, structurele schemafouten of aanhoudende 429 niet blind doorgaan. Stop, registreer en meld de oorzaak. Geen onbeperkte paginalussen; detecteer herhaalde cursors en maximum pagina's.
 - Verwerk batches met beperkte geheugendruk; geen onbeperkte `.all()`-queries, volledige assortimenten in RAM of N+1-queries in loops. Meet database-indexen en verwerkingstijd met representatieve fixtures. Eerst meten, daarna optimaliseren.
-- Domus toont laatst bekende gegevens met actualiteit en een duidelijke melding als de bron of service niet beschikbaar is. Geen automatische live fetch bij iedere paginaweergave en geen oude prijs als actueel presenteren.
+- De API levert laatst bekende gegevens met actualiteit; afnemers kunnen een duidelijke melding tonen als de bron of service niet beschikbaar is. Geen automatische live fetch bij iedere paginaweergave en geen oude prijs als actueel presenteren.
 
-### Beheer op Jelleserver
+### Beheer op Linux
 
 | Onderwerp | Startvoorstel |
 |---|---|
-| Runtime | Eigen venv, afhankelijkheden reproduceerbaar vastleggen. Python 3.14 is eerder aangetroffen; compatibiliteit op ARM64 eerst opnieuw toetsen. |
+| Runtime | Eigen venv, afhankelijkheden reproduceerbaar vastleggen. Python 3.13 en 3.14; toets compatibiliteit op de doelarchitectuur. |
 | Opslag | SQLite is kandidaat voor één kleine lokale service; korte transacties, foreign keys aan, busy-timeout en geteste backups. Bij reële schrijfconcurrentie PostgreSQL beoordelen. |
 | Processen | systemd-service, later eventueel worker/timer. Afzonderlijke servicegebruiker, beperkte rechten en restartbeleid. |
 | Beheer | `journalctl`, service-status en eigen healthchecks. Geen extra dashboard voordat de informatie nodig is. |
 | Back-ups | Consistente databaseback-up (bij SQLite via backup-API of gestopte service, niet alleen een live .db kopiëren), relevante configuratie en versie; test herstel apart. |
 
-Geen wijzigingen aan Domus tijdens het bouwen van de AH-service. Deploy pas na tests, maak vóór migratie een herstelbare back-up, voer een smoke-test uit en controleer bestaande Domus-routes. Houd de vorige werkende versie beschikbaar. De hersteluitvoer van Domus is hiervoor een bruikbaar procesvoorbeeld.
+Deploy pas na tests, maak vóór migratie een herstelbare back-up en voer eigen health- en readinesschecks uit. Houd de vorige werkende versie beschikbaar. Afnemerspecifieke regressietests worden afzonderlijk uitgevoerd door de beheerder. Het algemene installatiescript mag geen andere applicatie vereisen, wijzigen of benaderen en wijzigt geen Git-historie of documentatie.
 
 ## 12 | Bouwvolgorde, tests en acceptatie
 
@@ -375,13 +394,13 @@ Geen wijzigingen aan Domus tijdens het bouwen van de AH-service. Deploy pas na t
 
 | Fase | Oplevering | Voorwaarde voor doorgaan |
 |---|---|---|
-| 0. Inventarisatie | Nieuwe repo-inhoud, Domus log- en auditbroncode, bestaande CONTRIBUTING, runtime en dependencycheck | Feiten, grenzen en te hergebruiken onderdelen beschreven |
-| 1. Fundament | Configuratie, JSON-logging, auditopslag, minimale startup/healthcheck en tests | Alle acceptatiecriteria hieronder slagen; geen AH-verkeer |
-| 2. AH-analyse | Bron-/veldenregister, hergebruikbeoordeling, opgeschoonde fixtures en gegevenscontract | Toegestane bron, parsercontract en prijsbetekenis duidelijk |
+| 0. Inventarisatie | Repo-inhoud, bestaande log- en auditcode, CONTRIBUTING, runtime en dependencycheck | Feiten, grenzen en te hergebruiken onderdelen beschreven |
+| 1. Fundament | Configuratie, JSON-logging, auditopslag, minimale startup/healthcheck en tests | Alle acceptatiecriteria hieronder slagen; geen extern bronverkeer |
+| 2. Bronanalyse (AH eerst) | Bron-/veldenregister, hergebruikbeoordeling, opgeschoonde fixtures en gegevenscontract | Toegestane bron, parsercontract en prijsbetekenis duidelijk |
 | 3. Import en opslag | Categorieën, producten, prijzen en historie, eerst offline | Idempotentie, validatie en onvolledige imports bewezen |
-| 4. API | Stabiele lees-API en contracttests | Domus kan onafhankelijk van externe bron lezen |
+| 4. API | Stabiele lees-API en contracttests | Afnemers kunnen onafhankelijk van externe bron lezen |
 | 5. Workers | Geplande imports, status, retries en herstel | Geen dubbele taken, begrensde belasting |
-| 6. Domus-integratie | Boodschappenpagina in bestaand platform | Afzonderlijke review, smoke-test en rollbackplan |
+| 6. Integratie door afnemers | Afzonderlijke clientintegratie | Afzonderlijke review, smoke-test en rollbackplan |
 
 ### Fase 1: Definition of Done
 
@@ -396,11 +415,11 @@ Geen wijzigingen aan Domus tijdens het bouwen van de AH-service. Deploy pas na t
 | A02 | Geweigerde/mislukte actie wordt correct vastgelegd zonder geslaagde wijziging. Uitval van auditopslag verhindert verplichte mutaties. |
 | A03 | Herhaling is idempotent, audit blijft leesbaar na herstart; opschoning en herstel zijn gecontroleerd met een tijdelijke database. |
 | S01 | Imports hebben geen bijwerkingen. Ongeldige configuratie faalt duidelijk. Healthchecks en schema-checks kloppen, ook bij opslaguitval. |
-| S02 | Tests op Pi/ARM64 slagen; geen onverwachte wijziging aan Domus, oude bestanden of productiegegevens. |
+| S02 | Tests op Pi/ARM64 slagen; geen onverwachte wijziging aan andere applicaties, oude bestanden of productiegegevens. |
 
-Gebruik `pytest` of het bestaande gekozen testframework, niet twee tegelijk zonder noodzaak. Kies Ruff voor format/lint en één typechecker als voorstel; leg toolinstellingen centraal in `pyproject.toml` vast [9]. Unit-tests voor pure functies, integratietests voor opslag en transacties, contracttests voor API/bronfixtures. Netwerk standaard gemockt; live tests apart en expliciet toegestaan. Geen willekeurige sleeps, volgorde-afhankelijkheid of echte accounts in tests.
+Gebruik `pytest` of het bestaande gekozen testframework, niet twee tegelijk zonder noodzaak. Gebruik Ruff voor format/lint en mypy voor typecontrole; leg toolinstellingen centraal in `pyproject.toml` vast [9]. Unit-tests voor pure functies, integratietests voor opslag en transacties, contracttests voor API/bronfixtures. Netwerk standaard gemockt; live tests apart en expliciet toegestaan. Geen willekeurige sleeps, volgorde-afhankelijkheid of echte accounts in tests.
 
-Iedere wijziging is pas gereed met relevante tests, geslaagde regressies, code-review/diff, bijgewerkt functieoverzicht, gedocumenteerde keuzes en herstelplan indien nodig. Geen claims als 'alles werkt' op basis van één test of statische analyse. De gedeelde Domus-uitvoer meldt 15 en later 16 geslaagde tests, maar dat is geen bewijs dat nieuwe BoodschappenHub-tests al bestaan.
+Iedere wijziging is pas gereed met relevante tests, geslaagde regressies, code-review/diff, bijgewerkt functieoverzicht, gedocumenteerde keuzes en herstelplan indien nodig. Geen claims als 'alles werkt' op basis van één test of statische analyse.
 
 ## 13 | Referenties, besluiten en uitgangspositie
 
@@ -423,19 +442,18 @@ De onderstaande bronnen bepalen onze richting. PEP's zijn Python-conventies; ISO
 | [11] ISO/IEC 27001:2022 | Risicogestuurd beheer van informatiebeveiliging. |
 | [12] ISO/IEC 27002:2022 | Richtlijnen voor passende beveiligingsmaatregelen. |
 
-### Ontwerpkeuzes die nog vastgesteld moeten worden
+### Vastgelegde en open ontwerpkeuzes
 
-| Onderwerp | Standpunt v1.0 |
+| Onderwerp | Standpunt v1.1 |
 |---|---|
-| Scope en scheiding | AH eerst, zelfstandige service naast Domus. Gebruikerswens. |
-| Architectuur | Eén codebase, centrale logging/audit, worker later. Voorgesteld ontwerp. |
-| Framework / database | FastAPI en SQLite zijn kandidaten, geen installatiebesluit. |
-| Logschema / retentie | Versie 1, 14 dagen logs, 90 dagen audit. Voorstel te toetsen op Pi en privacy. |
+| Scope en scheiding | AH eerst, afnemeronafhankelijke service; later uitbreidbaar per supermarkt. |
+| Architectuur | Eén codebase, expliciete routers per supermarkt, centrale logging/audit, worker later. |
+| Framework / database | FastAPI/Uvicorn en SQLite, getest op Linux/ARM64. |
+| Logschema / retentie | Schema 1; journalretentie 14 dagen en 100 MiB geconfigureerd. Auditretentie 90 dagen is voorstel; geen automatische opschoning. |
 | Hergebruik | Oude projecten alleen lezen; gerichte overname na tests en broncontrole. |
 
 ### Bronnen en verificatie
 
-- Eigen materiaal: `AH_Review_20261201_221215.zip` en `ah_project_review_small.zip` (statisch geopend, relevante Python-modules en bestandsinventaris gecontroleerd). De gedeelde Domus terminaluitvoer van 2 december 2026 is gelezen; Domus-broncode, actieve serverconfiguratie en auditimplementatie zijn niet geïnspecteerd.
 - Officiële bronnen (geraadpleegd 2 december 2026): [1] https://peps.python.org/pep-0008/ · [2] https://peps.python.org/pep-0257/ · [3] https://docs.python.org/3.14/howto/logging-cookbook.html · [4] https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html · [5] https://www.rfc-editor.org/info/rfc3339/ · [6] https://spec.openapis.org/oas/latest.html · [7] https://www.rfc-editor.org/rfc/rfc9457.html · [8] https://www.rfc-editor.org/info/rfc9110/ · [9] https://packaging.python.org/en/latest/guides/writing-pyproject-toml/ · [10] https://www.iso.org/standard/78176.html · [11] https://www.iso.org/standard/27001 · [12] https://www.iso.org/standard/75652.html
 
-**Eerstvolgende actie:** inventariseer de huidige `~/boodschappenhub` en lees de relevante Domus-configuratie, logging, audit en tests. Pas daarna implementeren we fase 1, in een aparte branch of werkmap. Dit document is de ontwerp- en kwaliteitsbasis; er is nog geen nieuwe servicecode geïnstalleerd of uitgevoerd. Bewaar `CONTRIBUTING.md` in de repository als bron van waarheid. De Word-versie is een leesbare afgeleide van dezelfde tekst.
+**Eerstvolgende actie:** beoordeel de eerste toegestane brongegevens voor AH offline. Maak de eerste echte supermarktmodule pas wanneer de benodigde capability en tests duidelijk zijn. Bewaar `CONTRIBUTING.md` als bron van waarheid; de architectuurinventaris bevat de actuele implementatie- en acceptatiestatus.

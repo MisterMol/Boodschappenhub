@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "boodschappenhub"
 version = "0.1.0"
-description = "Zelfstandige interne dataservice voor Domus"
+description = "Zelfstandige modulaire dataservice voor supermarktgegevens"
 readme = "README.md"
 requires-python = ">=3.13,<3.15"
 dependencies = [

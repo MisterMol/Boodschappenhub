@@ -1,16 +1,36 @@
 # Architectuur en functie-inventaris | 0.1.0
 
-Status: kandidaat voor fase 1, 2 december 2026. Lees `CONTRIBUTING.md` v1.0
-als bron van waarheid. De aangeleverde Word-versie v1.0 is gelezen; de
-meegeleverde Markdown is de ongewijzigde eerder opgeleverde versie.
+Status: fundament v0.1.0; projectstandaard v1.1, 2 december 2026.
+`CONTRIBUTING.md` is de bron van waarheid.
 
 ## Afhankelijkheden en grens
 
-Domus blijft Django en vraagt later alleen deze interne API. BoodschappenHub
-heeft één eigen codebase en database. `main` gebruikt `config`,
-`logging_config` en `opslag`. `opslag` gebruikt `audit`; `audit` gebruikt de
-centrale correlatiecontext. Geen import van Domus, geen gedeelde database.
+Afnemers gebruiken uitsluitend de HTTP API. BoodschappenHub heeft één
+codebase en eigen database. `main` gebruikt `config`, `logging_config` en
+`opslag`. `opslag` gebruikt `audit`; `audit` gebruikt de centrale
+correlatiecontext. Geen imports van afnemers en geen gedeelde database.
 API en latere worker gebruiken dezelfde kern. Er is nog geen bronadapter.
+
+### Ontwerpbesluit: zelfstandige supermarktmodules (v1.1)
+
+Aanleiding: de service moet onafhankelijk van een gebruikersinterface door
+anderen kunnen worden geïnstalleerd en later per supermarkt groeien.
+Keuze: één FastAPI-app en expliciete `APIRouter`-registratie in `main.maak_app`.
+`boodschappenhub.supermarkten.ah` wordt de eerste module; routeprefix
+`/v1/ah`, OpenAPI-tag `Albert Heijn`. Latere modules krijgen hun eigen
+package en prefix. De gedeelde kern blijft op de bestaande plaatsen.
+Een retailerpackage bevat alleen de noodzakelijke bron- en domeinfuncties.
+Geen imports tussen retailerpackages, geen afzonderlijke ASGI-apps,
+microservices of generieke pluginloader. Opslag blijft centraal met
+supermarktgebonden gegevensidentiteit; tabellen volgen uit bronanalyse.
+Gevolg: geen wijziging aan de bestaande health- en readinessroutes en geen
+nieuwe dependency. Router, auth, domeinmodellen en tests worden pas
+geïmplementeerd bij de eerste echte capability. Zie CONTRIBUTING §2 en §9.
+
+De algemene installatiescripts zijn afnemer- en werkmaponafhankelijk.
+De eenmalige systemd-installatie mag geen bestaande installatie overschrijven,
+geen andere applicatie benaderen en geen Git-staging of documentwijzigingen
+uitvoeren. Lokale integratieregressies vallen onder de beheerder.
 
 ## Functie-inventaris (§2–4)
 
@@ -34,7 +54,7 @@ API en latere worker gebruiken dezelfde kern. Er is nog geen bronadapter.
 | Start/beheer | `main.main` | Expliciete CLI, alleen loopback | `test_startup`, lokale smoke-test |
 
 Producten, prijzen, import, normalisatie, brontransport, authenticatie,
-workers en Domus-integratie zijn **niet geïmplementeerd**. Maak geen lege
+workers en afnemerspecifieke integraties zijn **niet geïmplementeerd**. Maak geen lege
 modules als reservering. Breid deze inventaris uit bij nieuwe capabilities.
 
 ## Ontwerpbeslissingen (2 december 2026)
@@ -76,21 +96,16 @@ modules als reservering. Breid deze inventaris uit bij nieuwe capabilities.
   de net gemaakte kopie verwijderd. Bestand en audit kunnen niet atomair
   worden gecommit; herstel na een crash moet apart worden beoordeeld.
 * Staging in een aparte werkmap met eigen venv (§2, §12). Geen automatische
-  merge/installatie in het bestaande project. Loopbackpoort 8765 is een
-  gekozen startwaarde. Geen systemd-unit, nieuw serviceaccount, globale
-  journald-instellingen, netwerkpoort of Domus-wijziging zonder feitelijke
-  serverinventarisatie. Retentie 14/90 dagen blijft voorstel.
-* Het oude Windows-archief is opnieuw statisch bekeken: `ah_api_app/logging.py`
-  gebruikt `logging.basicConfig` op moduleniveau en `get_logger` als wrapper;
-  `reporting/error_loggers.py` bevat aparte GraphQL-foutregistratie. Geen
-  implementatie letterlijk overgenomen, conform §4 (importbijwerkingen,
-  dubbel registratiepad). De oude serverexport bevat geen aangetroffen
-  Domus-logging- of auditmodule. Live Domus-broncode, actieve serviceunits,
-  Pi-inhoud en eventuele persoonlijke CONTRIBUTING buiten deze bestanden
-  zijn niet toegankelijk geweest. Fase 0 blijft daarom gedeeltelijk open.
+  merge/installatie in een bestaand project. Loopbackpoort 8765 blijft
+  standaard. Gebruik een afzonderlijk serviceaccount, eigen journalnamespace
+  en geen globale journald-instellingen. Geen wijziging aan andere diensten.
+* Hergebruik van oudere code: centrale logging blijft importvrij; geen
+  aparte GraphQL-foutlogger. Controleer bron- en opslagcontracten en begrens
+  retries. Historische bestanden blijven buiten de repository; toets een
+  concrete kandidaat pas bij de betreffende capability.
 * Afhankelijkheidsversies vastgelegd uit de lokale werkende combinatie;
-  geen hashes van distributies of volledige security-review. Eerst testen
-  op ARM64 voordat een production lock en deployment worden vastgesteld.
+  geen hashes van distributies of volledige security-review. ARM64 is getest;
+  een production lock en dependency-securityreview blijven open.
 
 ## Acceptatie volgens §12 (voorlopige status)
 
@@ -100,19 +115,18 @@ modules als reservering. Breid deze inventaris uit bij nieuwe capabilities.
 | L02 | Herconfiguratie, librarylogger, één handler, echte restart | Lokale tests/smoke groen |
 | L03 | Parallelle verzoeken, reset na fout, eigen correlatie-ID, één samenvatting | Lokale tests groen |
 | L04 | Testgeheimen in vrije tekst, headers, query, exception, CR/LF en fallback | Lokale tests groen |
-| L05 | Logniveau, gesimuleerde logstoring/fallback en restart | Deels; echte journald-rotatie/schijfgrens op Pi open |
+| L05 | Logniveau, gesimuleerde logstoring/fallback en restart | Gesimuleerde logstoring en echte journalrotatie getest; langdurige retentie en schijfgrens open |
 | A01 | Atomair fictieve mutatie en audit; auditfout rollback; retry | Lokale SQLite-tests groen |
 | A02 | Weigering en mislukking, opslagfout en rollback | Lokale tests groen; toekomstige autorisatie van bedrijfsroutes apart |
 | A03 | Identieke retry, opnieuw openen, append-only, retentiegrens, back-up en herstel | Lokale tests groen; werkelijk bewaarbeleid open |
 | S01 | Import zonder I/O, configvalidatie, OpenAPI/HTTP-fouten, schema-uitval | Lokale tests groen |
-| S02 | Pi/ARM64/Python 3.14, Domus-regressie | Open; geen toegang tot Jelleserver |
+| S02 | Linux/ARM64/Python 3.14, lokale integratieregressie | 33 tests en HTTP-smoke geslaagd op ARM64 |
 
 Lokale omgeving: CPython 3.13.5 op Linux x86_64. Ruff en mypy zijn niet
 beschikbaar in deze omgeving; de poging tot installatie mislukte wegens
-onbeschikbare pakketten. De toolconfiguratie staat klaar in `pyproject.toml`.
-Testresultaten zijn geen volledige ISO-conformiteitsclaim. Het fundament is
-pas definitief gereed nadat alle verplichte Pi-acceptatiecriteria zijn
-bewezen. Eerst fase 0/1 afmaken, daarna fase 2.
+onbeschikbare pakketten. De toolconfiguratie staat in `pyproject.toml`.
+De latere ARM64-check is geslaagd, zie de acceptatie hieronder. Testresultaten zijn geen volledige
+ISO-conformiteitsclaim. Langdurig beheerbewijs blijft een aparte controle.
 
 ## Lokale verificatie bij oplevering
 
@@ -135,19 +149,19 @@ De testfixture stelt nu expliciet rechten 0755 in via chmod.
 De beveiliging van de opslagmodule blijft ongewijzigd.
 Lokaal zijn alle 33 tests geslaagd onder umask 077 en 022.
 
-## Acceptatie op Jelleserver en beheerbesluit (fase 1)
+## Acceptatie op Linux/ARM64 en beheerbesluit (fase 1)
 
 - Python 3.14.4/ARM64: 33 tests geslaagd vóór beheerinstallatie;
   de umask-fixture is gecorrigeerd.
 - Logging: expliciete getaltypecontrole en LogRecord-contextregistratie
   gecorrigeerd; Ruff-opmaak en de te lange SQL-teststring aangepast.
 - Ruff, Ruff-format, mypy en pytest opnieuw groen vóór deployment.
-- Domus health en hoofdpagina HTTP 200 vóór deployment. Geen Domus-code
-  of configuratie gewijzigd. Domus-broncode nog niet inhoudelijk beoordeeld.
+- Lokale integratieregressies vóór deployment: beide gecontroleerde
+  routes HTTP 200. Geen andere applicatiecode of configuratie gewijzigd.
 - Een afzonderlijke, niet-editable installatie onder /opt/boodschappenhub
   wordt beheerd door systemd; de ontwikkelwerkmap blijft de enige broncode.
-  De oudere ~/boodschappenhub blijft onaangeroerd. Runtime-identiteit is
-  de systeemgebruiker boodschappenhub; eigen SQLite-opslag onder /var/lib.
+  Runtime-identiteit is de systeemgebruiker boodschappenhub; eigen
+  SQLite-opslag onder /var/lib. Andere projecten blijven ongemoeid.
 - LogNamespace=boodschappenhub: eigen persistente journald-opslag, 14 dagen
   tijdretentie en 100 MiB schijfbudget. Geen globale journald-wijziging.
   Rotatie en limieten gelden op journalbestandsniveau, niet exact per regel.
@@ -157,11 +171,15 @@ Lokaal zijn alle 33 tests geslaagd onder umask 077 en 022.
   deploy/journald.conf. De scriptchecks leveren acceptatiebewijs; een
   configuratie alleen bewijst nog geen langdurige retentie of reboot.
 
-### Beheer-smoketest op Jelleserver
+### Beheer-smoketest op Linux/ARM64
 
 De installatiestappen zijn geslaagd: service gestart en herstart; health
 en readiness beide HTTP 200; JSON-logs met lifecycle en HTTP-gebeurtenissen
-in eigen namespace; journalrotatie en integriteitscontrole; Domus health
-en hoofdpagina HTTP 200; systemd autostart ingeschakeld. Langdurig gedrag
-van retentie, daadwerkelijk rebootbewijs, dependency-securityreview,
-Domus-broninspectie en extern back-up/herstelbeleid blijven openstaan.
+in eigen namespace; journalrotatie en integriteitscontrole; lokale
+integratieroutes HTTP 200; systemd autostart ingeschakeld. Langdurig gedrag
+van retentie, daadwerkelijk rebootbewijs, dependency-securityreview en
+extern back-up/herstelbeleid blijven openstaan.
+
+Deze resultaten gelden voor de eerste geïnstalleerde versie. De algemene
+installatieprocedure uit v1.1 vereist nog een verse deploymenttest; deze
+wijziging verandert de reeds draaiende service niet.
