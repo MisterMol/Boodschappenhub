@@ -1,0 +1,41 @@
+[Unit]
+Description=BoodschappenHub interne API voor Domus
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=boodschappenhub
+Group=boodschappenhub
+WorkingDirectory=/opt/boodschappenhub
+Environment=BH_DATAMAP=/var/lib/boodschappenhub
+Environment=BH_OMGEVING=productie
+Environment=BH_LOGNIVEAU=INFO
+Environment=BH_POORT=8765
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/boodschappenhub/.venv/bin/python -m boodschappenhub.main serve
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+UMask=0077
+StateDirectory=boodschappenhub
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+StandardOutput=journal
+StandardError=journal
+LogNamespace=boodschappenhub
+
+[Install]
+WantedBy=multi-user.target
